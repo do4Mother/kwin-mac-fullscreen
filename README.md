@@ -2,8 +2,9 @@
 
 A KWin script that brings macOS-style fullscreen to KDE Plasma 6.
 
-Press **Ctrl+Alt+F** and the focused window fills the whole screen, and the
-panels (top bar, dock or taskbar) get out of the way. Unlike KDE's normal
+Press **Ctrl+Alt+F** to turn on *fullscreen mode*: every window gets its own
+Space, fills the whole screen, and the panels (top bar, dock or taskbar) get
+out of the way. Press it again and everything goes back. Unlike KDE's normal
 fullscreen, **the app keeps its own tabs, address bar and toolbars**. In
 Chrome, Firefox, an editor and so on, you still see and use them.
 
@@ -11,35 +12,41 @@ Chrome, Firefox, an editor and so on, you still see and use them.
 |---|---|---|
 | Window fills the whole screen | ✅ | ✅ |
 | Panels / dock hidden | ✅ | ✅ (auto-hide, hover the edge to reveal) |
+| One shortcut makes every app fullscreen | ❌ | ✅ |
 | Browser tabs & address bar visible | ❌ | ✅ |
 | Own "Space" (virtual desktop) you swipe to, like macOS | ❌ | ✅ |
 | Other monitors keep their windows | ❌ | ✅ |
 
 ## How it works
 
-- **Ctrl+Alt+F** on a window: it gets its own **Space**, a new virtual
-  desktop placed right after the current one, and KWin slides over to it. The
-  window fills the entire screen, the areas normally taken by the panels
-  included.
-- Switch between the Space and your other desktops the usual KDE ways: Alt+Tab
-  to the app, a touchpad swipe, or Ctrl+Meta+←/→. With the Slide effect
-  enabled (the default) this animates like on macOS.
-- Inside the Space, every panel on that screen (top, bottom or side) is set to
-  *auto-hide*. Move the mouse to the screen edge to reveal it, like the macOS
-  menu bar. Panels that were already auto-hiding are never touched, and
-  panels go back to exactly how you had them when you leave.
-- Press **Ctrl+Alt+F** again, or close the app, and the Space is removed. The
-  window returns to its original desktop at its previous size (re-maximized if
-  it was maximized before).
+- **Ctrl+Alt+F turns fullscreen mode on.** Every open window on the current
+  desktop gets its own **Space**, a new virtual desktop named "⛶ <app>", and
+  fills its entire screen, including the areas normally taken by the panels.
+  You land on the Space of the window you were using.
+- **New windows** opened while the mode is on get their own Space too. Dialogs
+  and popups stay with their app.
+- **Switching apps:** Alt+Tab, click the app in the dock, swipe on the
+  touchpad, or press Ctrl+Meta+←/→. With KDE's Slide effect (on by default)
+  this animates like on macOS.
+- **Panels:** while you are in a Space, the panels on that screen are set to
+  *auto-hide*. Move the mouse to the screen edge to reveal them, like the
+  macOS menu bar. Panels that were already auto-hiding are never touched.
+- **Closing an app** removes its Space and takes you to the neighbouring one.
+- **Ctrl+Alt+F again turns the mode off.** Every window goes back to your
+  original desktop at its previous size (re-maximized if it was maximized),
+  the Spaces are removed, and the panels go back to how you had them.
 - **Multiple monitors:** KDE's virtual desktops span every screen, while
-  macOS gives each display its own Spaces. To match macOS, windows on your
-  *other* monitors follow into the Space, so only the fullscreen app's screen
-  changes. Windows you open there while in the Space end up on your original
-  desktop afterwards.
+  macOS gives each display its own Spaces. To match macOS, the app you used
+  last on each screen keeps showing there while you move between the other
+  screen's Spaces, so a monitor never goes blank.
 
-Prefer no extra desktop? Turn off *Open each fullscreen window in its own
-Space* in the settings. The window then just fills its screen on the current
-desktop, and the panels hide while it is the front window on that screen.
+### Only the focused window
+
+If you prefer Ctrl+Alt+F to affect just the window you're in, untick
+*Fullscreen mode* in the settings. There is also a separate shortcut, *"Mac-style
+fullscreen: focused window only"*, with no key assigned by default, if you want
+both. A single fullscreen window still gets its own Space (unless *Own Space*
+is unticked), and windows on your other monitors follow into it.
 
 ## Requirements
 
@@ -67,6 +74,7 @@ make install        # installs for your user and enables it
   "Mac-style fullscreen…"*. The default is Ctrl+Alt+F.
 - **Options:** *System Settings → Window Management → KWin Scripts →
   Mac-style Fullscreen → ⚙*:
+  - *Fullscreen mode: all windows* (on by default; off = focused window only)
   - *Open each fullscreen window in its own Space* (on by default)
   - *Auto-hide panels* (on by default)
 

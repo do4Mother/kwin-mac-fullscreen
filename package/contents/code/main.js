@@ -1,21 +1,25 @@
 // Mac-style Fullscreen for KWin (Plasma 6)
 // https://github.com/do4Mother/kwin-mac-fullscreen
 //
-// Ctrl+Alt+F toggles a window between its normal size and "Mac fullscreen":
-// the window covers the whole screen but stays a normal window, so apps keep
-// their own tabs, address bars and toolbars (unlike real fullscreen, which
-// hides them). While such a window is the front window on its screen, every
-// panel on that screen (top, bottom or side) is switched to auto-hide, so
-// hovering the screen edge reveals it like the macOS menu bar. Working on
-// another monitor doesn't bring them back; raising another window on that
-// screen, or toggling off, puts the panels back to how they were.
+// "Mac fullscreen": a window covers the whole screen but stays a normal window,
+// so apps keep their own tabs, address bars and toolbars (unlike real
+// fullscreen, which hides them). Each such window gets its own Space (virtual
+// desktop) and the panels on its screen auto-hide, like the macOS menu bar.
+//
+// Ctrl+Alt+F toggles *fullscreen mode*: every open window, and every window
+// opened while the mode is on, goes Mac fullscreen. Press again to put
+// everything back. (Setting "AllWindows" = false makes Ctrl+Alt+F toggle only
+// the focused window instead; that action also has its own shortcut.)
 
 const HIDE_PANELS = readConfig("HidePanels", true);
 const OWN_SPACE = readConfig("OwnSpace", true);
+const ALL_WINDOWS = readConfig("AllWindows", true);
 const SPACE_PREFIX = "\u26F6 "; // "⛶ " marks desktops this script created
 
 const state = {}; // internalId -> { win, geo, max }
 const connected = {}; // internalId -> true once outputChanged is hooked
+let modeOn = false;   // fullscreen mode (all windows)
+let pinned = {};      // fullscreen mode: output name -> window shown there on other screens' Spaces
 
 function key(w) { return String(w.internalId); }
 
@@ -76,19 +80,39 @@ function update() {
 
 // --- Spaces (one virtual desktop per Mac-fullscreen window) -----------------
 // KWin's virtual desktops span every monitor, while macOS gives each display
-// its own Spaces. So windows on the *other* monitors join the new Space too,
-// and only the fullscreen window's screen visibly changes.
+// its own Spaces. To keep the other monitors from going blank:
+//  * single window: windows on the other screens join the new Space;
+//  * fullscreen mode: every window has its own Space, and the window you used
+//    last on each screen ("pinned") is also shown on the Spaces of the other
+//    screens' windows, so switching Spaces on one screen leaves the rest alone.
 
 function isSpace(d) { return d && d.name.indexOf(SPACE_PREFIX) === 0; }
+
+function baseDesktop() {
+    const ds = workspace.desktops;
+    for (let i = 0; i < ds.length; i++) if (!isSpace(ds[i])) return ds[i];
+    return ds[0];
+}
 
 function movable(x) {
     return (x.normalWindow || x.dialog) && !x.onAllDesktops && !x.skipTaskbar;
 }
 
-function enterSpace(w, s) {
+function eligible(w) {
+    return w && w.normalWindow && !w.skipTaskbar && !w.fullScreen && !w.minimized &&
+           !w.transient && !w.specialWindow && w.output;
+}
+
+function sameDesktops(a, b) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (b.indexOf(a[i]) === -1) return false;
+    return true;
+}
+
+function enterSpace(w, s, switchTo) {
     const cur = workspace.currentDesktop;
-    s.origDesktop = cur;
-    s.origDesktops = w.desktops.slice();
+    s.origDesktop = isSpace(cur) ? baseDesktop() : cur;
+    s.origDesktops = w.desktops.filter(function (d) { return !isSpace(d); });
     s.origAllDesktops = w.onAllDesktops;
 
     const pos = workspace.desktops.indexOf(cur) + 1;
@@ -98,24 +122,34 @@ function enterSpace(w, s) {
     if (!space) return;
     s.space = space;
 
-    // Windows on other screens follow into the Space so those monitors stay put.
-    workspace.stackingOrder.forEach(function (x) {
-        if (x === w || !movable(x) || !x.output || x.output === w.output) return;
-        if (x.desktops.indexOf(cur) === -1) return;
-        x.desktops = x.desktops.concat([space]);
-    });
+    if (!modeOn) {
+        // Single window: windows on other screens follow into the Space.
+        workspace.stackingOrder.forEach(function (x) {
+            if (x === w || !movable(x) || !x.output || x.output === w.output) return;
+            if (x.desktops.indexOf(cur) === -1) return;
+            x.desktops = x.desktops.concat([space]);
+        });
+    }
 
     w.desktops = [space];
-    workspace.currentDesktop = space; // KWin's desktop-switch effect animates this
-    workspace.activeWindow = w;
+    if (switchTo) {
+        workspace.currentDesktop = space; // KWin's desktop-switch effect animates this
+        workspace.activeWindow = w;
+    }
 }
 
-function leaveSpace(w, s, closing) {
+function leaveSpace(w, s, closing, quiet) {
     const space = s.space;
     if (!space) return;
     s.space = null;
     let back = s.origDesktop;
-    if (workspace.desktops.indexOf(back) === -1) back = workspace.desktops[0];
+    if (workspace.desktops.indexOf(back) === -1) back = baseDesktop();
+    // Closing an app in fullscreen mode: go to the neighbouring Space, like macOS.
+    let goTo = back;
+    if (closing && modeOn) {
+        const i = workspace.desktops.indexOf(space);
+        goTo = workspace.desktops[i - 1] || workspace.desktops[i + 1] || back;
+    }
 
     if (!closing) {
         if (s.origAllDesktops) w.onAllDesktops = true;
@@ -131,23 +165,51 @@ function leaveSpace(w, s, closing) {
         const rest = x.desktops.filter(function (d) { return d !== space; });
         x.desktops = rest.length ? rest : [back];
     });
-    if (workspace.currentDesktop === space) workspace.currentDesktop = back;
+    if (!quiet && workspace.currentDesktop === space) workspace.currentDesktop = goTo;
     workspace.removeDesktop(space);
-    if (!closing) workspace.activeWindow = w;
+    if (!closing && !quiet) workspace.activeWindow = w;
+}
+
+// Fullscreen mode, multi-monitor: show each screen's pinned window on the
+// Spaces that belong to windows on the other screens.
+function relink() {
+    if (!modeOn || !OWN_SPACE) return;
+    const wins = [];
+    for (const k in state) if (state[k].space && state[k].win.output) wins.push(state[k].win);
+    // Drop pins that are gone or moved; pick the top-most window for screens without one.
+    const np = {};
+    for (const name in pinned) {
+        const w = pinned[name];
+        if (state[key(w)] && w.output && w.output.name === name) np[name] = w;
+    }
+    const order = workspace.stackingOrder;
+    for (let i = order.length - 1; i >= 0; i--) {
+        const w = order[i];
+        if (state[key(w)] && state[key(w)].space && w.output && !np[w.output.name]) np[w.output.name] = w;
+    }
+    pinned = np;
+    wins.forEach(function (w) {
+        let desks = [state[key(w)].space];
+        if (pinned[w.output.name] === w) {
+            wins.forEach(function (o) {
+                if (o.output.name !== w.output.name) desks.push(state[key(o)].space);
+            });
+        }
+        if (!sameDesktops(w.desktops, desks)) w.desktops = desks;
+    });
 }
 
 // After a KWin restart the Spaces we made are orphaned: fold them back.
 function cleanupSpaces() {
+    const base = baseDesktop();
     workspace.desktops.slice().forEach(function (d) {
         if (!isSpace(d)) return;
-        const i = workspace.desktops.indexOf(d);
-        const back = workspace.desktops[i > 0 ? i - 1 : 1] || workspace.desktops[0];
         workspace.stackingOrder.forEach(function (x) {
             if (x.desktops.indexOf(d) === -1) return;
             const rest = x.desktops.filter(function (o) { return o !== d; });
-            x.desktops = rest.length ? rest : [back];
+            x.desktops = rest.length ? rest : [base];
         });
-        if (workspace.currentDesktop === d) workspace.currentDesktop = back;
+        if (workspace.currentDesktop === d) workspace.currentDesktop = base;
         workspace.removeDesktop(d);
     });
 }
@@ -172,61 +234,144 @@ function fit(w) {
     s.fitting = false;
 }
 
-function fitLater(w, ms) {
+// Like fit(), but for a window that ignored an earlier resize (e.g. it was on
+// a hidden desktop): KWin treats a repeat of the same size as already pending,
+// so ask for a 1px-smaller size first, then the real one.
+function refit(w) {
+    const s = state[key(w)];
+    if (!s || s.fitting || w.move || w.resize) return;
+    const target = screenArea(w);
+    if (!differs(w.frameGeometry, target)) return;
+    s.fitting = true;
+    w.frameGeometry = { x: target.x, y: target.y, width: target.width, height: target.height - 1 };
+    s.fitting = false;
+    later(60, function () { fit(w); });
+}
+
+function later(ms, fn) {
     const t = new QTimer();
     t.singleShot = true;
     t.interval = ms;
-    t.timeout.connect(function () { fit(w); });
+    t.timeout.connect(fn);
     t.start();
 }
 
-function enable(w) {
+function enable(w, switchTo) {
     const max = w.maximizeMode; // 0 none, 1 vertical, 2 horizontal, 3 full
     if (max) w.setMaximize(false, false);
     const s = { win: w, geo: Object.assign({}, w.frameGeometry), max: max };
     state[key(w)] = s;
     if (!connected[key(w)]) {
         connected[key(w)] = true;
-        w.outputChanged.connect(function () { fit(w); update(); });
+        w.outputChanged.connect(function () { fit(w); relink(); update(); });
         w.frameGeometryChanged.connect(function () { fit(w); });
         w.minimizedChanged.connect(update);
     }
-    if (OWN_SPACE) enterSpace(w, s);
+    if (OWN_SPACE) enterSpace(w, s, switchTo);
     w.frameGeometry = screenArea(w);
-    fitLater(w, 150);
-    fitLater(w, 600);
+    later(150, function () { fit(w); });
+    later(600, function () { fit(w); });
 }
 
-function disable(w) {
+function disable(w, quiet) {
     const s = state[key(w)];
     if (!s) return;
     delete state[key(w)];
-    if (s.space) leaveSpace(w, s, false);
+    if (s.space) leaveSpace(w, s, false, quiet);
     w.frameGeometry = s.geo;
     if (s.max) w.setMaximize(s.max === 1 || s.max === 3, s.max === 2 || s.max === 3);
 }
 
-workspace.windowActivated.connect(update);
+// --- Fullscreen mode -----------------------------------------------------------
+function modeEnable() {
+    modeOn = true;
+    pinned = {};
+    const active = workspace.activeWindow;
+    const wins = workspace.stackingOrder.filter(function (w) {
+        return eligible(w) && w.desktops.indexOf(workspace.currentDesktop) !== -1 && !state[key(w)];
+    });
+    // Active window last, so we end up on its Space.
+    wins.sort(function (a, b) { return (a === active) - (b === active); });
+    wins.forEach(function (w, i) { enable(w, i === wins.length - 1); });
+    relink();
+}
+
+function modeDisable() {
+    modeOn = false;
+    pinned = {};
+    const active = workspace.activeWindow;
+    const base = baseDesktop();
+    for (const k in state) disable(state[k].win, true);
+    workspace.currentDesktop = base;
+    if (active && workspace.stackingOrder.indexOf(active) !== -1) workspace.activeWindow = active;
+}
+
+workspace.windowAdded.connect(function (w) {
+    if (!modeOn) return;
+    // Give the app a moment to map and settle (dialogs/transients are skipped).
+    later(150, function () {
+        if (!modeOn || state[key(w)] || !eligible(w)) return;
+        if (workspace.stackingOrder.indexOf(w) === -1) return;
+        enable(w, true);
+        relink();
+        update();
+    });
+});
+
+workspace.windowActivated.connect(function (w) {
+    if (modeOn && w && state[key(w)] && w.output && pinned[w.output.name] !== w) {
+        pinned[w.output.name] = w;
+        relink();
+    }
+    update();
+});
 if (workspace.stackingOrderChanged) workspace.stackingOrderChanged.connect(update);
-workspace.currentDesktopChanged.connect(update);
+// Apps on a desktop you're not looking at may ignore a resize until shown, so
+// re-fit the fullscreen windows of a Space when you arrive on it.
+workspace.currentDesktopChanged.connect(function () {
+    for (const k in state) {
+        const w = state[k].win;
+        if (w.desktops.indexOf(workspace.currentDesktop) !== -1) {
+            refit(w);
+            later(300, function () { refit(w); });
+        }
+    }
+    update();
+});
 workspace.windowRemoved.connect(function (w) {
     const s = state[key(w)];
     delete state[key(w)];
     delete connected[key(w)];
-    if (s && s.space) leaveSpace(w, s, true); // closing the app closes its Space
+    if (s && s.space) leaveSpace(w, s, true, false); // closing the app closes its Space
+    relink();
     update();
 });
+
+function toggleWindow() {
+    const w = workspace.activeWindow;
+    if (!w || !w.normalWindow || w.fullScreen) return;
+    if (state[key(w)]) disable(w, false); else enable(w, true);
+    relink();
+    update();
+}
+
+function toggleMode() {
+    if (modeOn) modeDisable(); else modeEnable();
+    update();
+}
 
 registerShortcut(
     "Mac Fullscreen Toggle",
     "Mac-style fullscreen (fill screen, hide panels, keep app toolbars)",
     "Ctrl+Alt+F",
-    function () {
-        const w = workspace.activeWindow;
-        if (!w || !w.normalWindow || w.fullScreen) return;
-        if (state[key(w)]) disable(w); else enable(w);
-        update();
-    }
+    function () { if (ALL_WINDOWS) toggleMode(); else toggleWindow(); }
+);
+
+registerShortcut(
+    "Mac Fullscreen Toggle Window",
+    "Mac-style fullscreen: focused window only",
+    "",
+    toggleWindow
 );
 
 // Clean up after a previous run (e.g. KWin restart): orphaned Spaces and

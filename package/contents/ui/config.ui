@@ -4,6 +4,13 @@
  <widget class="QWidget" name="MacFullscreenConfig">
   <layout class="QVBoxLayout" name="verticalLayout">
    <item>
+    <widget class="QCheckBox" name="kcfg_AllWindows">
+     <property name="text">
+      <string>Fullscreen mode: Ctrl+Alt+F makes all windows (and new ones) fullscreen. Untick to affect only the focused window.</string>
+     </property>
+    </widget>
+   </item>
+   <item>
     <widget class="QCheckBox" name="kcfg_OwnSpace">
      <property name="text">
       <string>Open each fullscreen window in its own Space (new virtual desktop, slide to switch, removed on exit)</string>
@@ -20,7 +27,7 @@
    <item>
     <widget class="QLabel" name="hint">
      <property name="text">
-      <string>Change the shortcut in System Settings → Keyboard → Shortcuts → KWin → "Mac-style fullscreen".</string>
+      <string>Change the shortcut in System Settings → Keyboard → Shortcuts → KWin → "Mac-style fullscreen". "Focused window only" has its own optional shortcut there too.</string>
      </property>
      <property name="wordWrap"><bool>true</bool></property>
     </widget>

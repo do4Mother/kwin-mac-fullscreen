@@ -8,6 +8,10 @@
       <label>Auto-hide the panels on the window's screen while it is focused</label>
       <default>true</default>
     </entry>
+    <entry name="AllWindows" type="Bool">
+      <label>Ctrl+Alt+F toggles fullscreen mode for all windows (otherwise only the focused window)</label>
+      <default>true</default>
+    </entry>
     <entry name="OwnSpace" type="Bool">
       <label>Give each fullscreen window its own virtual desktop (macOS Spaces)</label>
       <default>true</default>
