@@ -49,6 +49,15 @@ function setPanels(pts) {
     callDBus("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell", "evaluateScript", js);
 }
 
+// KWin's own popups (Alt+Tab switcher, OSDs) and other helper windows. They must
+// not count as "the window in front", or opening Alt+Tab would flip the panels
+// and disturb the switcher.
+function isAppWindow(w) {
+    if (!w || !w.normalWindow || w.skipSwitcher || w.skipTaskbar || w.specialWindow) return false;
+    const rc = String(w.resourceClass || "");
+    return rc !== "kwin" && rc !== "kwin_wayland" && rc.indexOf("org.kde.kwin") !== 0;
+}
+
 function onCurrentDesktop(w) {
     return w.onAllDesktops || w.desktops.indexOf(workspace.currentDesktop) !== -1;
 }
@@ -63,7 +72,7 @@ function update() {
     const order = workspace.stackingOrder; // bottom -> top
     for (let i = 0; i < order.length; i++) {
         const w = order[i];
-        if (!w.normalWindow || w.minimized || !w.output || !onCurrentDesktop(w)) continue;
+        if (!isAppWindow(w) || w.minimized || !w.output || !onCurrentDesktop(w)) continue;
         top[w.output.name] = w;
     }
     const pts = [];
@@ -392,6 +401,7 @@ function modeDisable(output) {
 }
 
 workspace.windowAdded.connect(function (w) {
+    if (!w || !(w.normalWindow || w.dialog) || w.skipSwitcher || w.popupWindow) return; // e.g. Alt+Tab itself
     // Give the app a moment to map and settle (dialogs/transients are skipped).
     later(30, function () {
         if (workspace.stackingOrder.indexOf(w) === -1) return;
@@ -402,6 +412,7 @@ workspace.windowAdded.connect(function (w) {
 });
 
 workspace.windowActivated.connect(function (w) {
+    if (w && !isAppWindow(w)) return;
     if (w && state[key(w)] && w.output && pinned[w.output.name] !== w) {
         pinned[w.output.name] = w;
         relink();
@@ -422,6 +433,7 @@ workspace.currentDesktopChanged.connect(function () {
     update();
 });
 workspace.windowRemoved.connect(function (w) {
+    if (w && !state[key(w)] && !followers[key(w)] && !isAppWindow(w)) return; // e.g. Alt+Tab closing
     const s = state[key(w)];
     delete state[key(w)];
     delete connected[key(w)];
