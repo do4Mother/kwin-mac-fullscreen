@@ -2,9 +2,10 @@
 
 A KWin script that brings macOS-style fullscreen to KDE Plasma 6.
 
-Press **Ctrl+Alt+F** to turn on *fullscreen mode*: every window gets its own
-Space, fills the whole screen, and the panels (top bar, dock or taskbar) get
-out of the way. Press it again and everything goes back. Unlike KDE's normal
+Press **Ctrl+Alt+F** to turn on *fullscreen mode* for the screen you're on:
+every window there gets its own Space, fills the whole screen, and the panels
+(top bar, dock or taskbar) get out of the way. Press it again and everything
+goes back. Each monitor has its own mode, like displays on macOS. Unlike KDE's normal
 fullscreen, **the app keeps its own tabs, address bar and toolbars**. In
 Chrome, Firefox, an editor and so on, you still see and use them.
 
@@ -19,11 +20,13 @@ Chrome, Firefox, an editor and so on, you still see and use them.
 
 ## How it works
 
-- **Ctrl+Alt+F turns fullscreen mode on.** Every open window on the current
-  desktop gets its own **Space**, a new virtual desktop named "⛶ <app>", and
+- **Ctrl+Alt+F turns fullscreen mode on for the current screen** (the one
+  with the focused window). Every open window on that screen gets its own
+  **Space**, a new virtual desktop named "⛶ <app>", and
   fills its entire screen, including the areas normally taken by the panels.
   You land on the Space of the window you were using.
-- **New windows** opened while the mode is on get their own Space too. Dialogs
+- **New windows** opened on that screen while the mode is on get their own
+  Space too. Dialogs
   and popups stay with their app.
 - **Switching apps:** Alt+Tab, click the app in the dock, swipe on the
   touchpad, or press Ctrl+Meta+←/→. With KDE's Slide effect (on by default)
@@ -32,13 +35,18 @@ Chrome, Firefox, an editor and so on, you still see and use them.
   *auto-hide*. Move the mouse to the screen edge to reveal them, like the
   macOS menu bar. Panels that were already auto-hiding are never touched.
 - **Closing an app** removes its Space and takes you to the neighbouring one.
-- **Ctrl+Alt+F again turns the mode off.** Every window goes back to your
-  original desktop at its previous size (re-maximized if it was maximized),
-  the Spaces are removed, and the panels go back to how you had them.
-- **Multiple monitors:** KDE's virtual desktops span every screen, while
-  macOS gives each display its own Spaces. To match macOS, the app you used
-  last on each screen keeps showing there while you move between the other
-  screen's Spaces, so a monitor never goes blank.
+- **Ctrl+Alt+F again (on that screen) turns its mode off.** Its windows go
+  back to your original desktop at their previous size (re-maximized if they
+  were maximized), their Spaces are removed, and its panels go back to how
+  you had them.
+- **Multiple monitors:** each screen is independent. Turning fullscreen on for
+  one monitor leaves the others exactly as they are, and you can turn it on
+  for several. KDE's virtual desktops span every screen, while macOS gives
+  each display its own Spaces, so the script emulates that. A screen not in
+  fullscreen mode shows its normal windows on every Space, and a screen in
+  fullscreen mode keeps showing the app you used last there while you move
+  between another screen's Spaces. No monitor ever changes or goes blank
+  because of what you do on another one.
 
 ### Only the focused window
 

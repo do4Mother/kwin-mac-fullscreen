@@ -6,9 +6,10 @@
 // fullscreen, which hides them). Each such window gets its own Space (virtual
 // desktop) and the panels on its screen auto-hide, like the macOS menu bar.
 //
-// Ctrl+Alt+F toggles *fullscreen mode*: every open window, and every window
-// opened while the mode is on, goes Mac fullscreen. Press again to put
-// everything back. (Setting "AllWindows" = false makes Ctrl+Alt+F toggle only
+// Ctrl+Alt+F toggles *fullscreen mode* for the screen you're on: every window
+// on that screen, and every window opened there while the mode is on, goes Mac
+// fullscreen. Other screens are independent, like displays on macOS. Press
+// again to put that screen back. (Setting "AllWindows" = false makes Ctrl+Alt+F toggle only
 // the focused window instead; that action also has its own shortcut.)
 
 const HIDE_PANELS = readConfig("HidePanels", true);
@@ -18,8 +19,8 @@ const SPACE_PREFIX = "\u26F6 "; // "⛶ " marks desktops this script created
 
 const state = {}; // internalId -> { win, geo, max }
 const connected = {}; // internalId -> true once outputChanged is hooked
-let modeOn = false;   // fullscreen mode (all windows)
-let pinned = {};      // fullscreen mode: output name -> window shown there on other screens' Spaces
+let modeScreens = {}; // output name -> true while that screen is in fullscreen mode
+let pinned = {};      // output name -> its window shown on the other screens' Spaces
 
 function key(w) { return String(w.internalId); }
 
@@ -80,11 +81,11 @@ function update() {
 
 // --- Spaces (one virtual desktop per Mac-fullscreen window) -----------------
 // KWin's virtual desktops span every monitor, while macOS gives each display
-// its own Spaces. To keep the other monitors from going blank:
-//  * single window: windows on the other screens join the new Space;
-//  * fullscreen mode: every window has its own Space, and the window you used
-//    last on each screen ("pinned") is also shown on the Spaces of the other
-//    screens' windows, so switching Spaces on one screen leaves the rest alone.
+// its own Spaces. relink() emulates per-display Spaces: whatever a screen
+// should keep showing is also put on the Spaces that belong to *other* screens:
+//  * a screen without fullscreen windows: its normal windows;
+//  * a screen with fullscreen windows: the one you used last there ("pinned").
+// So moving between one screen's Spaces never changes the other screens.
 
 function isSpace(d) { return d && d.name.indexOf(SPACE_PREFIX) === 0; }
 
@@ -122,16 +123,9 @@ function enterSpace(w, s, switchTo) {
     if (!space) return;
     s.space = space;
 
-    if (!modeOn) {
-        // Single window: windows on other screens follow into the Space.
-        workspace.stackingOrder.forEach(function (x) {
-            if (x === w || !movable(x) || !x.output || x.output === w.output) return;
-            if (x.desktops.indexOf(cur) === -1) return;
-            x.desktops = x.desktops.concat([space]);
-        });
-    }
-
     w.desktops = [space];
+    if (switchTo && w.output) pinned[w.output.name] = w; // the app you're going to is this screen's current one
+    relink(); // other screens' windows join the Space before we slide over
     if (switchTo) {
         workspace.currentDesktop = space; // KWin's desktop-switch effect animates this
         workspace.activeWindow = w;
@@ -145,8 +139,8 @@ function leaveSpace(w, s, closing, quiet) {
     let back = s.origDesktop;
     if (workspace.desktops.indexOf(back) === -1) back = baseDesktop();
     // Closing an app in fullscreen mode: go to the neighbouring Space, like macOS.
-    let goTo = back;
-    if (closing && modeOn) {
+    let goTo = closing ? back : landing(w.output ? w.output.name : "");
+    if (closing && w.output && modeScreens[w.output.name]) {
         const i = workspace.desktops.indexOf(space);
         goTo = workspace.desktops[i - 1] || workspace.desktops[i + 1] || back;
     }
@@ -165,37 +159,69 @@ function leaveSpace(w, s, closing, quiet) {
         const rest = x.desktops.filter(function (d) { return d !== space; });
         x.desktops = rest.length ? rest : [back];
     });
+    relink();
     if (!quiet && workspace.currentDesktop === space) workspace.currentDesktop = goTo;
     workspace.removeDesktop(space);
     if (!closing && !quiet) workspace.activeWindow = w;
 }
 
-// Fullscreen mode, multi-monitor: show each screen's pinned window on the
-// Spaces that belong to windows on the other screens.
-function relink() {
-    if (!modeOn || !OWN_SPACE) return;
-    const wins = [];
-    for (const k in state) if (state[k].space && state[k].win.output) wins.push(state[k].win);
-    // Drop pins that are gone or moved; pick the top-most window for screens without one.
-    const np = {};
-    for (const name in pinned) {
-        const w = pinned[name];
-        if (state[key(w)] && w.output && w.output.name === name) np[name] = w;
+// Where to land after leaving a Space: another screen's pinned Space if one is
+// in fullscreen, so its current app stays visible, else the normal desktop.
+function landing(exceptName) {
+    for (const n in pinned) {
+        const st = state[key(pinned[n])];
+        if (n !== exceptName && st && st.space) return st.space;
     }
-    const order = workspace.stackingOrder;
+    return baseDesktop();
+}
+
+function nonSpace(ds) { return ds.filter(function (d) { return !isSpace(d); }); }
+
+function relink() {
+    if (!OWN_SPACE) return;
+    const order = workspace.stackingOrder; // bottom -> top
+    const spacesOf = {};                   // output name -> Spaces of its fullscreen windows
+    const all = [];
+    for (const k in state) {
+        const st = state[k];
+        if (!st.space || !st.win.output) continue;
+        const n = st.win.output.name;
+        (spacesOf[n] = spacesOf[n] || []).push(st.space);
+        all.push(st.space);
+    }
+    // Keep valid pins; otherwise pin the top-most fullscreen window of that screen.
+    const np = {};
+    for (const n in pinned) {
+        const w = pinned[n];
+        if (state[key(w)] && state[key(w)].space && w.output && w.output.name === n) np[n] = w;
+    }
     for (let i = order.length - 1; i >= 0; i--) {
         const w = order[i];
         if (state[key(w)] && state[key(w)].space && w.output && !np[w.output.name]) np[w.output.name] = w;
     }
     pinned = np;
-    wins.forEach(function (w) {
-        let desks = [state[key(w)].space];
-        if (pinned[w.output.name] === w) {
-            wins.forEach(function (o) {
-                if (o.output.name !== w.output.name) desks.push(state[key(o)].space);
-            });
+
+    const base = baseDesktop();
+    order.forEach(function (x) {
+        if (!movable(x) || !x.output) return;
+        const n = x.output.name;
+        const others = all.filter(function (d) { return (spacesOf[n] || []).indexOf(d) === -1; });
+        let desks;
+        const st = state[key(x)];
+        if (st && st.space) {
+            desks = [st.space];
+            if (pinned[n] === x) desks = desks.concat(others);
+        } else if (!spacesOf[n]) {
+            // Screen without fullscreen windows: its windows stay visible everywhere.
+            desks = nonSpace(x.desktops);
+            if (!desks.length) desks = [base];
+            desks = desks.concat(others);
+        } else {
+            // Screen has fullscreen windows: normal windows stay on their own desktops.
+            desks = nonSpace(x.desktops);
+            if (!desks.length) desks = [base];
         }
-        if (!sameDesktops(w.desktops, desks)) w.desktops = desks;
+        if (!sameDesktops(x.desktops, desks)) x.desktops = desks;
     });
 }
 
@@ -282,13 +308,17 @@ function disable(w, quiet) {
     if (s.max) w.setMaximize(s.max === 1 || s.max === 3, s.max === 2 || s.max === 3);
 }
 
-// --- Fullscreen mode -----------------------------------------------------------
-function modeEnable() {
-    modeOn = true;
-    pinned = {};
+// --- Fullscreen mode (per screen) ---------------------------------------------
+function currentOutput() {
+    const a = workspace.activeWindow;
+    return (a && a.output) ? a.output : workspace.activeScreen;
+}
+
+function modeEnable(output) {
+    modeScreens[output.name] = true;
     const active = workspace.activeWindow;
     const wins = workspace.stackingOrder.filter(function (w) {
-        return eligible(w) && w.desktops.indexOf(workspace.currentDesktop) !== -1 && !state[key(w)];
+        return eligible(w) && w.output === output && onCurrentDesktop(w) && !state[key(w)];
     });
     // Active window last, so we end up on its Space.
     wins.sort(function (a, b) { return (a === active) - (b === active); });
@@ -296,30 +326,30 @@ function modeEnable() {
     relink();
 }
 
-function modeDisable() {
-    modeOn = false;
-    pinned = {};
+function modeDisable(output) {
+    delete modeScreens[output.name];
     const active = workspace.activeWindow;
-    const base = baseDesktop();
-    for (const k in state) disable(state[k].win, true);
-    workspace.currentDesktop = base;
+    for (const k in state) {
+        const w = state[k].win;
+        if (w.output === output) disable(w, true);
+    }
+    relink();
+    workspace.currentDesktop = landing(output.name);
     if (active && workspace.stackingOrder.indexOf(active) !== -1) workspace.activeWindow = active;
 }
 
 workspace.windowAdded.connect(function (w) {
-    if (!modeOn) return;
     // Give the app a moment to map and settle (dialogs/transients are skipped).
     later(150, function () {
-        if (!modeOn || state[key(w)] || !eligible(w)) return;
         if (workspace.stackingOrder.indexOf(w) === -1) return;
-        enable(w, true);
+        if (!state[key(w)] && eligible(w) && modeScreens[w.output.name]) enable(w, true);
         relink();
         update();
     });
 });
 
 workspace.windowActivated.connect(function (w) {
-    if (modeOn && w && state[key(w)] && w.output && pinned[w.output.name] !== w) {
+    if (w && state[key(w)] && w.output && pinned[w.output.name] !== w) {
         pinned[w.output.name] = w;
         relink();
     }
@@ -356,7 +386,9 @@ function toggleWindow() {
 }
 
 function toggleMode() {
-    if (modeOn) modeDisable(); else modeEnable();
+    const o = currentOutput();
+    if (!o) return;
+    if (modeScreens[o.name]) modeDisable(o); else modeEnable(o);
     update();
 }
 

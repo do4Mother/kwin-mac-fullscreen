@@ -6,7 +6,7 @@
    <item>
     <widget class="QCheckBox" name="kcfg_AllWindows">
      <property name="text">
-      <string>Fullscreen mode: Ctrl+Alt+F makes all windows (and new ones) fullscreen. Untick to affect only the focused window.</string>
+      <string>Fullscreen mode: Ctrl+Alt+F makes all windows (and new ones) on the current screen fullscreen. Untick to affect only the focused window.</string>
      </property>
     </widget>
    </item>

@@ -3,9 +3,9 @@
     "KPlugin": {
         "Id": "mac-fullscreen",
         "Name": "Mac-style Fullscreen",
-        "Description": "Ctrl+Alt+F: macOS-style fullscreen mode. Every window gets its own Space and fills the screen with the panels hidden, while apps keep their own tabs and toolbars.",
+        "Description": "Ctrl+Alt+F: macOS-style fullscreen mode per screen. Every window gets its own Space and fills the screen with the panels hidden, while apps keep their own tabs and toolbars.",
         "Icon": "view-fullscreen",
-        "Version": "1.2.0",
+        "Version": "1.3.0",
         "License": "MIT",
         "Authors": [
             { "Name": "do4Mother" }
