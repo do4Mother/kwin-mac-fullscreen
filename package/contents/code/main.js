@@ -153,14 +153,31 @@ function cleanupSpaces() {
 }
 
 // --- Windows -----------------------------------------------------------------
-function onOutputChanged(w) {
+// Keep the window exactly covering its screen. KWin can shift it while the
+// panels still reserve space (e.g. right after unmaximizing, or when the panel
+// switches to auto-hide), and some apps answer a resize late, so re-check on
+// every geometry/screen change and once more shortly after entering.
+function differs(a, b) {
+    return Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5 ||
+           Math.abs(a.width - b.width) > 0.5 || Math.abs(a.height - b.height) > 0.5;
+}
+
+function fit(w) {
     const s = state[key(w)];
-    if (!s || s.refitting) return;
-    // Window was moved to another screen: fill that one instead.
-    s.refitting = true;
-    w.frameGeometry = screenArea(w);
-    s.refitting = false;
-    update();
+    if (!s || s.fitting || w.move || w.resize) return;
+    const target = screenArea(w);
+    if (!differs(w.frameGeometry, target)) return;
+    s.fitting = true;
+    w.frameGeometry = target;
+    s.fitting = false;
+}
+
+function fitLater(w, ms) {
+    const t = new QTimer();
+    t.singleShot = true;
+    t.interval = ms;
+    t.timeout.connect(function () { fit(w); });
+    t.start();
 }
 
 function enable(w) {
@@ -170,11 +187,14 @@ function enable(w) {
     state[key(w)] = s;
     if (!connected[key(w)]) {
         connected[key(w)] = true;
-        w.outputChanged.connect(function () { onOutputChanged(w); });
+        w.outputChanged.connect(function () { fit(w); update(); });
+        w.frameGeometryChanged.connect(function () { fit(w); });
         w.minimizedChanged.connect(update);
     }
     if (OWN_SPACE) enterSpace(w, s);
     w.frameGeometry = screenArea(w);
+    fitLater(w, 150);
+    fitLater(w, 600);
 }
 
 function disable(w) {

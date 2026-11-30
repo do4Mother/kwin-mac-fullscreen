@@ -28,7 +28,7 @@ uninstall:
 reload:
 	kwriteconfig6 --file kwinrc --group Plugins --key $(ID)Enabled false
 	qdbus6 org.kde.KWin /KWin reconfigure
-	sleep 2
+	sleep 3
 	kwriteconfig6 --file kwinrc --group Plugins --key $(ID)Enabled true
 	qdbus6 org.kde.KWin /KWin reconfigure
 
