@@ -70,6 +70,20 @@ make install        # installs for your user and enables it
   - *Open each fullscreen window in its own Space* (on by default)
   - *Auto-hide panels* (on by default)
 
+## Recommended: show apps from every Space
+
+By default, KDE's task manager and Alt+Tab only list windows on the current
+desktop. So once you are in a fullscreen Space, your other apps disappear from
+them. To get the macOS behaviour, where the Dock and Cmd+Tab always show every
+app:
+
+- **Task manager / dock:** right-click it → *Configure Icons-only Task
+  Manager…* → *Behavior* → *Show only tasks:* untick *From current desktop*.
+- **Alt+Tab:** *System Settings → Window Management → Task Switcher* → set
+  *Filter windows by: Virtual desktops* to *All other desktops* (or untick it).
+
+Clicking an app that lives in another Space then slides you over to it.
+
 ## Known limitations
 
 - If KWin restarts (for example after logging out), windows lose their
