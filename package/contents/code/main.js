@@ -21,6 +21,7 @@ const state = {}; // internalId -> { win, geo, max }
 const connected = {}; // internalId -> true once outputChanged is hooked
 let modeScreens = {}; // output name -> true while that screen is in fullscreen mode
 let pinned = {};      // output name -> its window shown on the other screens' Spaces
+let followers = {};   // internalId -> { win, desktops } windows we put on all desktops
 
 function key(w) { return String(w.internalId); }
 
@@ -113,8 +114,16 @@ function sameDesktops(a, b) {
 function enterSpace(w, s, switchTo) {
     const cur = workspace.currentDesktop;
     s.origDesktop = isSpace(cur) ? baseDesktop() : cur;
-    s.origDesktops = w.desktops.filter(function (d) { return !isSpace(d); });
-    s.origAllDesktops = w.onAllDesktops;
+    const fol = followers[key(w)];
+    if (fol) {
+        // On all desktops only because of us: its real desktops are the saved ones.
+        delete followers[key(w)];
+        s.origDesktops = fol.desktops.slice();
+        s.origAllDesktops = false;
+    } else {
+        s.origDesktops = w.desktops.filter(function (d) { return !isSpace(d); });
+        s.origAllDesktops = w.onAllDesktops;
+    }
 
     const pos = workspace.desktops.indexOf(cur) + 1;
     const name = SPACE_PREFIX + (w.resourceClass || w.caption || "Fullscreen");
@@ -175,6 +184,32 @@ function landing(exceptName) {
     return baseDesktop();
 }
 
+// Remember (in Plasma's config, next to the saved panel modes) which windows we
+// put on all desktops, so a reload of this script can put them back.
+let lastFollowersKey = "";
+function saveFollowers() {
+    const ids = Object.keys(followers).sort();
+    const k = JSON.stringify(ids);
+    if (k === lastFollowersKey) return;
+    lastFollowersKey = k;
+    callDBus("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell", "evaluateScript",
+        "var p=panels()[0];if(p){p.currentConfigGroup=['MacFullscreen'];p.writeConfig('followers'," + JSON.stringify(k) + ");}");
+}
+
+function restoreFollowers() {
+    callDBus("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell", "evaluateScript",
+        "var p=panels()[0];if(p){p.currentConfigGroup=['MacFullscreen'];print(p.readConfig('followers','[]'));}",
+        function (out) {
+            let ids = [];
+            try { ids = JSON.parse(String(out || "[]")); } catch (e) { ids = []; }
+            const base = baseDesktop();
+            workspace.stackingOrder.forEach(function (x) {
+                if (ids.indexOf(key(x)) !== -1 && x.onAllDesktops && !followers[key(x)]) x.desktops = [base];
+            });
+            saveFollowers();
+        });
+}
+
 function nonSpace(ds) { return ds.filter(function (d) { return !isSpace(d); }); }
 
 function relink() {
@@ -203,6 +238,16 @@ function relink() {
 
     const base = baseDesktop();
     order.forEach(function (x) {
+        const fk = key(x);
+        if (followers[fk]) {
+            // Currently on all desktops because of us: keep it there only while
+            // its screen has no Spaces and other screens do.
+            if (x.output && !spacesOf[x.output.name] && all.length) return;
+            const saved = followers[fk].desktops.filter(function (d) { return workspace.desktops.indexOf(d) !== -1; });
+            delete followers[fk];
+            x.desktops = saved.length ? saved : [base];
+            if (!movable(x) || !x.output) return;
+        }
         if (!movable(x) || !x.output) return;
         const n = x.output.name;
         const others = all.filter(function (d) { return (spacesOf[n] || []).indexOf(d) === -1; });
@@ -212,10 +257,16 @@ function relink() {
             desks = [st.space];
             if (pinned[n] === x) desks = desks.concat(others);
         } else if (!spacesOf[n]) {
-            // Screen without fullscreen windows: its windows stay visible everywhere.
+            // Screen without fullscreen windows: its windows stay put while you move
+            // between other screens' Spaces. "All desktops" (not a list of
+            // desktops) so the slide animation leaves them still.
             desks = nonSpace(x.desktops);
             if (!desks.length) desks = [base];
-            desks = desks.concat(others);
+            if (others.length) {
+                followers[fk] = { win: x, desktops: desks };
+                x.onAllDesktops = true;
+                return;
+            }
         } else {
             // Screen has fullscreen windows: normal windows stay on their own desktops.
             desks = nonSpace(x.desktops);
@@ -223,6 +274,7 @@ function relink() {
         }
         if (!sameDesktops(x.desktops, desks)) x.desktops = desks;
     });
+    saveFollowers();
 }
 
 // After a KWin restart the Spaces we made are orphaned: fold them back.
@@ -246,8 +298,9 @@ function cleanupSpaces() {
 // switches to auto-hide), and some apps answer a resize late, so re-check on
 // every geometry/screen change and once more shortly after entering.
 function differs(a, b) {
-    return Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5 ||
-           Math.abs(a.width - b.width) > 0.5 || Math.abs(a.height - b.height) > 0.5;
+    // Fractional scaling makes apps round their size by up to ~1px; don't chase that.
+    return Math.abs(a.x - b.x) > 2 || Math.abs(a.y - b.y) > 2 ||
+           Math.abs(a.width - b.width) > 2 || Math.abs(a.height - b.height) > 2;
 }
 
 function fit(w) {
@@ -340,7 +393,7 @@ function modeDisable(output) {
 
 workspace.windowAdded.connect(function (w) {
     // Give the app a moment to map and settle (dialogs/transients are skipped).
-    later(150, function () {
+    later(30, function () {
         if (workspace.stackingOrder.indexOf(w) === -1) return;
         if (!state[key(w)] && eligible(w) && modeScreens[w.output.name]) enable(w, true);
         relink();
@@ -372,6 +425,7 @@ workspace.windowRemoved.connect(function (w) {
     const s = state[key(w)];
     delete state[key(w)];
     delete connected[key(w)];
+    delete followers[key(w)];
     if (s && s.space) leaveSpace(w, s, true, false); // closing the app closes its Space
     relink();
     update();
@@ -409,4 +463,5 @@ registerShortcut(
 // Clean up after a previous run (e.g. KWin restart): orphaned Spaces and
 // panels left auto-hidden.
 cleanupSpaces();
+restoreFollowers();
 setPanels([]);
