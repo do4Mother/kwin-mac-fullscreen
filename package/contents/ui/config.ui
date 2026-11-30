@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MacFullscreenConfig</class>
+ <widget class="QWidget" name="MacFullscreenConfig">
+  <layout class="QVBoxLayout" name="verticalLayout">
+   <item>
+    <widget class="QCheckBox" name="kcfg_HidePanels">
+     <property name="text">
+      <string>Auto-hide panels on the window's screen while it is focused (hover the edge to reveal)</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="hint">
+     <property name="text">
+      <string>Change the shortcut in System Settings → Keyboard → Shortcuts → KWin → "Mac-style fullscreen".</string>
+     </property>
+     <property name="wordWrap"><bool>true</bool></property>
+    </widget>
+   </item>
+   <item>
+    <spacer name="spacer">
+     <property name="orientation"><enum>Qt::Vertical</enum></property>
+    </spacer>
+   </item>
+  </layout>
+ </widget>
+</ui>

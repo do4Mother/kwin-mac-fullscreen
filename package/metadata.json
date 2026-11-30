@@ -1,0 +1,20 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Id": "mac-fullscreen",
+        "Name": "Mac-style Fullscreen",
+        "Description": "Ctrl+Alt+F makes a window fill the whole screen and hides the panels, while the app keeps its own tabs and toolbars (like macOS).",
+        "Icon": "view-fullscreen",
+        "Version": "1.0.0",
+        "License": "MIT",
+        "Authors": [
+            { "Name": "do4Mother" }
+        ],
+        "Website": "https://github.com/do4Mother/kwin-mac-fullscreen",
+        "Category": "Windows and Tasks",
+        "EnabledByDefault": true
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js",
+    "X-KDE-ConfigModule": "kwin/effects/configs/kcm_kwin4_genericscripted"
+}
