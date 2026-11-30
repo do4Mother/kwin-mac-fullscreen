@@ -5,7 +5,7 @@
         "Name": "Mac-style Fullscreen",
         "Description": "Ctrl+Alt+F makes a window fill the whole screen and hides the panels, while the app keeps its own tabs and toolbars (like macOS).",
         "Icon": "view-fullscreen",
-        "Version": "1.0.0",
+        "Version": "1.1.0",
         "License": "MIT",
         "Authors": [
             { "Name": "do4Mother" }

@@ -12,20 +12,34 @@ Chrome, Firefox, an editor and so on, you still see and use them.
 | Window fills the whole screen | ✅ | ✅ |
 | Panels / dock hidden | ✅ | ✅ (auto-hide, hover the edge to reveal) |
 | Browser tabs & address bar visible | ❌ | ✅ |
-| Panels come back when you switch to another window | ❌ | ✅ |
+| Own "Space" (virtual desktop) you swipe to, like macOS | ❌ | ✅ |
+| Other monitors keep their windows | ❌ | ✅ |
 
 ## How it works
 
-- **Ctrl+Alt+F** on a window: it is resized to cover the entire screen, the
-  areas normally taken by the panels included. Press it again to go back to
-  the previous size (re-maximized if it was maximized before).
-- While that window is **focused**, every panel on its screen (top, bottom or
-  side) switches to *auto-hide*. Move the mouse to the screen edge to bring a
-  panel up, like the macOS menu bar.
-- Focus a different window, or toggle off, and the panels go back to exactly
-  how you had them. Panels that were already auto-hiding are never touched.
-- Multi-monitor aware: only the panels on the window's own screen hide. Move
-  the window to another screen and it refills that screen instead.
+- **Ctrl+Alt+F** on a window: it gets its own **Space**, a new virtual
+  desktop placed right after the current one, and KWin slides over to it. The
+  window fills the entire screen, the areas normally taken by the panels
+  included.
+- Switch between the Space and your other desktops the usual KDE ways: Alt+Tab
+  to the app, a touchpad swipe, or Ctrl+Meta+←/→. With the Slide effect
+  enabled (the default) this animates like on macOS.
+- Inside the Space, every panel on that screen (top, bottom or side) is set to
+  *auto-hide*. Move the mouse to the screen edge to reveal it, like the macOS
+  menu bar. Panels that were already auto-hiding are never touched, and
+  panels go back to exactly how you had them when you leave.
+- Press **Ctrl+Alt+F** again, or close the app, and the Space is removed. The
+  window returns to its original desktop at its previous size (re-maximized if
+  it was maximized before).
+- **Multiple monitors:** KDE's virtual desktops span every screen, while
+  macOS gives each display its own Spaces. To match macOS, windows on your
+  *other* monitors follow into the Space, so only the fullscreen app's screen
+  changes. Windows you open there while in the Space end up on your original
+  desktop afterwards.
+
+Prefer no extra desktop? Turn off *Open each fullscreen window in its own
+Space* in the settings. The window then just fills its screen on the current
+desktop, and the panels hide while it is the front window on that screen.
 
 ## Requirements
 
@@ -52,14 +66,15 @@ make install        # installs for your user and enables it
 - **Shortcut:** *System Settings → Keyboard → Shortcuts → KWin →
   "Mac-style fullscreen…"*. The default is Ctrl+Alt+F.
 - **Options:** *System Settings → Window Management → KWin Scripts →
-  Mac-style Fullscreen → ⚙*. Turn off panel hiding there if you only want
-  the window resized.
+  Mac-style Fullscreen → ⚙*:
+  - *Open each fullscreen window in its own Space* (on by default)
+  - *Auto-hide panels* (on by default)
 
 ## Known limitations
 
-- Windows that are in Mac-style fullscreen go back to normal behaviour if KWin
-  restarts (for example after logging out). Panels are restored automatically
-  the next time the script loads.
+- If KWin restarts (for example after logging out), windows lose their
+  Mac-style fullscreen state. The next time the script loads, it removes the
+  Spaces it created (they are named "⛶ <app>") and restores the panels.
 - Apps that are already in real fullscreen (F11) are left alone.
 - Panels are changed through Plasma's scripting interface, so the panel
   settings dialog briefly shows "Auto Hide" while a window is in this mode.
